@@ -1,0 +1,21 @@
+[user]
+	name = Yuyang Huang
+	email = sigefriedhyy@gmail.com
+[core]
+	editor = nvim
+	untrackedCache = true
+[difftool]
+	prompt = false
+[merge]
+	conflictStyle = zdiff3
+[color]
+	ui = true
+[filter "media"]
+	clean = git-media-clean %f
+	smudge = git-media-smudge %f
+[push]
+	default = simple
+[credential]
+	helper = cache --timeout=604800
+[icdiff]
+	options = --line-numbers

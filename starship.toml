@@ -1,0 +1,122 @@
+# Starship Configuration
+
+# 2-line prompt: user@host [ssh] + shell + dir + git on line 1, ❯ on line 2
+format = """
+$username\
+$hostname\
+${env_var.STARSHIP_SHELL}\
+$directory\
+$python\
+$git_branch\
+$git_commit\
+$git_state\
+${env_var.STARSHIP_GIT_CONFLICTED}\
+${env_var.STARSHIP_GIT_STASHED}\
+${env_var.STARSHIP_GIT_DELETED}\
+${env_var.STARSHIP_GIT_MODIFIED}\
+${env_var.STARSHIP_GIT_STAGED}\
+${env_var.STARSHIP_GIT_UNTRACKED}\
+${env_var.STARSHIP_GIT_AB}\
+$fill\
+$status\
+$cmd_duration\
+$jobs\
+$time
+$character"""
+
+# Full path instead of repo-relative (repo root alone shows just "src" in
+# Chromium), never truncated.
+[directory]
+truncate_to_repo = false
+truncation_length = 0
+
+# Git branch - green (default is purple)
+[git_branch]
+style = "bold green"
+
+# Git status - p10k style symbols
+#
+# Not $git_status: it runs `git status` synchronously (~300ms in Chromium
+# even with fsmonitor). zsh-plugin/starship-gitstatus.zsh queries
+# gitstatusd in the background, exports the counts as STARSHIP_GIT_* and
+# redraws the prompt.
+[env_var.STARSHIP_GIT_CONFLICTED]
+format = "[~$env_value](red) "
+
+[env_var.STARSHIP_GIT_STASHED]
+format = "[*$env_value](green) "
+
+[env_var.STARSHIP_GIT_DELETED]
+format = "[✘$env_value](red) "
+
+[env_var.STARSHIP_GIT_MODIFIED]
+format = "[!$env_value](yellow) "
+
+[env_var.STARSHIP_GIT_STAGED]
+format = "[+$env_value](yellow) "
+
+[env_var.STARSHIP_GIT_UNTRACKED]
+format = "[?$env_value](blue) "
+
+# Ahead/behind, e.g. ⇡1, ⇣2, ⇣2⇡1
+[env_var.STARSHIP_GIT_AB]
+format = "[$env_value](green) "
+
+# Synchronous $git_status, kept as fallback (e.g. no gitstatusd). To use:
+# replace the ${env_var.STARSHIP_GIT_*} lines in `format` with
+# $git_status, uncomment below, and drop the gitstatus lines in .zshrc.
+#
+# Large repos (kernel: 138ms -> 25ms):
+# - use_git_executable: gitoxide ignores git's untracked cache.
+# - core.untrackedCache=true in .gitconfig: skip unchanged dirs.
+# - per big repo, git >= 2.55: `git config core.fsmonitor true`
+#   (inotify daemon per repo, so not global; must be exactly `true`).
+# [git_status]
+# format = '([$all_status$ahead_behind](bold))'
+# ahead = "[⇡${count}](green)"
+# behind = "[⇣${count}](green) "
+# diverged = "[⇣${behind_count}⇡${ahead_count}](green) "
+# conflicted = "[~${count}](red) "
+# untracked = "[?${count}](blue) "
+# stashed = "[*${count}](green) "
+# modified = "[!${count}](yellow) "
+# staged = "[+${count}](yellow) "
+# deleted = "[✘${count}](red) "
+# renamed = "[»${count}](yellow) "
+# ignore_submodules = true
+# use_git_executable = true
+
+# Show Python venv (uses parent dir name for generic names like .venv/venv)
+[python]
+format = '[(\($virtualenv\) )]($style)'
+style = "bold cyan"
+generic_venv_names = [".venv", "venv"]
+
+# Invisible fill (default shows dots)
+[fill]
+symbol = " "
+
+# Show exit code on error (disabled by default)
+[status]
+disabled = false
+
+# Show time (disabled by default)
+[time]
+disabled = false
+
+# Always show user@host; SSH sessions are marked by hostname's ssh_symbol
+[username]
+show_always = true
+format = "[$user]($style)"
+style_user = "bold green"
+
+[hostname]
+format = "[@$hostname]($style) [$ssh_symbol](bold red)"
+ssh_symbol = "ssh "
+style = "bold green"
+ssh_only = false
+
+# Show shell name via environment variable
+[env_var.STARSHIP_SHELL]
+format = "[$env_value]($style) "
+style = "bold yellow"

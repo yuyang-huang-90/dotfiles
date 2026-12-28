@@ -1,0 +1,42 @@
+# eza alias
+if command -v eza &> /dev/null; then
+    alias e='eza'
+    alias el='eza -la -g'
+    alias ll='eza -la -g'
+    alias ea='eza -a'
+    alias l='eza'
+    alias ls='eza'
+fi
+
+# dust alias (better du)
+if command -v dust &> /dev/null; then
+    alias du='dust'
+fi
+
+# bottom alias (system monitor)
+if command -v btm &> /dev/null; then
+    alias top='btm -b'
+    alias htop='btm -b'
+fi
+
+alias grep='grep --color=auto'
+alias fgrep='fgrep --color=auto'
+alias egrep='egrep --color=auto'
+
+# some more alias to avoid making mistake
+alias c='clear'
+
+#git
+if command -v fzf >/dev/null 2>&1; then
+    _checkout_branch() {
+        local branch
+        branch=$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads | fzf) || return
+        git checkout "$branch"
+    }
+    alias gco='_checkout_branch'
+fi
+if command -v git-icdiff &> /dev/null; then
+    alias gdi='git icdiff'
+fi
+
+alias cla='claude'

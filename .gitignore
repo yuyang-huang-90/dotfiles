@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+vscode_setting/*.generated.json
+*.jar
+.ssh/
+tips.txt
+.zshrc.local
+.zshrc.pre
+.bashrc.local

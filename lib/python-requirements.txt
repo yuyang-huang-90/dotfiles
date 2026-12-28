@@ -1,0 +1,28 @@
+# Packages for ~/.venvs/default, installed by install-python.sh
+
+# uv leaves pip out; without it, `pip` would be the system one
+pip
+
+# Quick scripts and Claude skills
+defusedxml
+lxml
+matplotlib
+numpy
+openpyxl
+pandas
+pdf2image
+pdfplumber
+pillow
+pypdf
+pypdfium2
+python-docx
+python-pptx
+pyyaml
+reportlab
+scipy
+youtube-transcript-api
+
+# virtme-ng runs through `env python3`, so it picks up this environment
+argcomplete
+requests
+setuptools

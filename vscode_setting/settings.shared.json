@@ -1,0 +1,21 @@
+{
+    "window.commandCenter": true,
+    "editor.fontSize": 14,
+    "vim.smartcase": true,
+    "vim.ignorecase": true,
+    "vim.highlightedyank.enable": true,
+    "vim.leader": "<space>",
+    "vim.useSystemClipboard": true,
+    "vim.handleKeys": {
+        "<C-o>": false,
+        "<C-f>": false,
+        "<C-h>": false,
+        "<C-g>": false,
+        "<C-p>": false,
+        "<C-w>": false,
+        "<C-a>": false
+    },
+    "editor.renderWhitespace": "all",
+    "git.blame.statusBarItem.enabled": false,
+    "files.autoSave": "afterDelay"
+}

@@ -1,0 +1,473 @@
+#!/usr/bin/env python3
+"""Helper script for submitting patches to iproute2 upstream."""
+
+import fnmatch
+import os
+import sys
+import subprocess
+import urllib.request
+import time
+import shutil
+from shlex import quote
+
+# iproute2 has no checkpatch.pl of its own; borrow from a kernel tree
+# named net-next, net or linux in the same parent directory, or
+# KERNEL_CHECKPATCH if set.
+def find_checkpatch():
+    env_path = os.environ.get("KERNEL_CHECKPATCH")
+    if env_path:
+        return env_path
+
+    parent_dir = os.path.dirname(os.path.abspath(os.getcwd()))
+    for name in ("net-next", "net", "linux"):
+        candidate = os.path.join(parent_dir, name, "scripts", "checkpatch.pl")
+        if os.path.isfile(candidate):
+            return candidate
+
+    return None
+
+def run_command(cmd, cwd=None):
+    """Runs a shell command and returns stdout, stderr, and return code."""
+    try:
+        result = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            shell=True,
+            cwd=cwd
+        )
+        return result.stdout, result.stderr, result.returncode
+    except Exception as e:
+        return "", str(e), -1
+
+
+
+def check_iproute2_root():
+    """Checks if the script is run from the root of the iproute2 source tree."""
+    required_files = [
+        "MAINTAINERS",
+        "Makefile",
+        "README.devel",
+        "ip",
+        "tc"
+    ]
+    missing = [f for f in required_files if not os.path.exists(f)]
+    if missing:
+        print("Error: This script must be run from the root of the iproute2 source tree.", file=sys.stderr)
+        print(f"Missing files/directories in current CWD ({os.getcwd()}):", file=sys.stderr)
+        for m in missing:
+            print(f"  - {m}", file=sys.stderr)
+        sys.exit(1)
+
+def check_upstream_status():
+    """iproute2-next follows the net-next schedule (closed during the merge
+    window), so the net-next status page is used as a proxy."""
+    cache_file = os.path.expanduser("~/.cache/net_next_status_cache")
+    cache_expiry_seconds = 86400  # 24 hours
+
+    if os.path.exists(cache_file):
+        file_mtime = os.path.getmtime(cache_file)
+        current_time = time.time()
+        if current_time - file_mtime < cache_expiry_seconds:
+            try:
+                with open(cache_file, "r") as f:
+                    cached_status = f.read().strip()
+                if cached_status == "OPEN":
+                    print(f"Using cached status (less than 24h old): net-next is OPEN.")
+                    return True
+                elif cached_status == "CLOSED":
+                    print(f"Using cached status (less than 24h old): net-next is CLOSED.")
+                    return False
+                else:
+                    print("Cache corrupt, performing live check...")
+            except Exception as e:
+                print(f"Error reading cache, performing live check: {e}")
+        else:
+            print("Cache expired, performing live check...")
+
+    url = "https://netdev.bots.linux.dev/net-next.html"
+    print(f"Checking upstream status at {url}...")
+    try:
+        # Use a reasonable timeout (e.g., 10 seconds)
+        with urllib.request.urlopen(url, timeout=10) as response:
+            html = response.read().decode('utf-8')
+            if "<title>net-next is OPEN</title>" in html:
+                status = "OPEN"
+                is_open = True
+            else:
+                status = "CLOSED"
+                is_open = False
+
+            print(f"net-next is {status} (iproute2-next follows the same schedule).")
+
+            try:
+                os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                with open(cache_file, "w") as f:
+                    f.write(status)
+                print(f"Cached status '{status}' to {cache_file}")
+            except Exception as e:
+                print(f"Warning: Could not write to cache file: {e}")
+
+            return is_open
+    except Exception as e:
+        print(f"Error checking upstream status: {e}")
+        return False
+
+def prompt_target():
+    targets = ["iproute2", "iproute2-next"]
+    while True:
+        print("Select target tree:")
+        for i, target in enumerate(targets, 1):
+            print(f"  {i}. {target}")
+        try:
+            choice = input(f"Enter choice (1-{len(targets)}): ").strip()
+            idx = int(choice) - 1
+            if 0 <= idx < len(targets):
+                selected = targets[idx]
+                print(f"Selected target: {selected}")
+                return selected
+            else:
+                print(f"Invalid choice. Please enter a number between 1 and {len(targets)}.")
+        except ValueError:
+            print("Invalid input. Please enter a number.")
+        except (KeyboardInterrupt, EOFError):
+            print("\nAborted by user.")
+            sys.exit(1)
+
+def prompt_version():
+    while True:
+        try:
+            choice = input("Enter patch version/revision (default: 1, press Enter to skip v1 prefix): ").strip()
+            if not choice:
+                return None
+            version = int(choice)
+            if version >= 1:
+                return version if version >= 2 else None
+            else:
+                print("Version must be a positive integer >= 1.")
+        except ValueError:
+            print("Invalid input. Please enter a number.")
+        except (KeyboardInterrupt, EOFError):
+            print("\nAborted by user.")
+            sys.exit(1)
+
+def prompt_yes_no(prompt, default=False):
+    suffix = "Y/n" if default else "y/N"
+    while True:
+        try:
+            choice = input(f"{prompt} ({suffix}): ").strip().lower()
+            if not choice:
+                return default
+            if choice in ("y", "yes"):
+                return True
+            if choice in ("n", "no"):
+                return False
+            print("Invalid input. Please enter 'y' or 'n'.")
+        except (KeyboardInterrupt, EOFError):
+            print("\nAborted by user.")
+            sys.exit(1)
+
+def backup_cover_letter(path):
+    # A partially edited draft can still contain both Git placeholders.
+    backup = path + ".bak"
+    number = 0
+    while True:
+        try:
+            with open(path, "rb") as src, open(backup, "xb") as dest:
+                shutil.copyfileobj(src, dest)
+        except FileExistsError:
+            number += 1
+            backup = f"{path}.bak.{number}"
+        except OSError as e:
+            sys.exit(f"Could not back up cover letter: {e}")
+        else:
+            print(f"Backed up existing cover letter to: {backup}")
+            return
+
+def format_patches(target, version=None):
+    # Get current branch first
+    stdout, stderr, code = run_command("git branch --show-current")
+    if code != 0 or not stdout.strip():
+        print(f"Error getting current branch: {stderr}")
+        sys.exit(1)
+    current_branch = stdout.strip()
+    print(f"Current branch: {current_branch}")
+
+    if current_branch == "main":
+        print("You are on the 'main' branch. Please switch to a feature branch to format patches.")
+        sys.exit(1)
+
+    patches_dir = f"patches-{current_branch}"
+    v_prefix = f"v{version}-" if (version and version >= 2) else ""
+    cover_letter_path = os.path.join(patches_dir, f"{v_prefix}0000-cover-letter.patch")
+
+    # Count commits
+    cmd_count = "git rev-list --count main..HEAD"
+    stdout, stderr, code = run_command(cmd_count)
+    if code != 0:
+        print(f"Error counting commits: {stderr}")
+        sys.exit(1)
+
+    commit_count = int(stdout.strip())
+    print(f"Found {commit_count} commit(s) to patch.")
+
+    if commit_count == 0:
+        print("No commits found between 'main' and current branch. Nothing to do.")
+        sys.exit(1)
+
+    # Format patches
+    subject_prefix = f"PATCH {target}"
+    v_flag = f"-v {version} " if version else ""
+
+    generate_cover_letter = commit_count > 1
+    generate_cover_letter = prompt_yes_no(
+        "Generate a cover letter?",
+        default=generate_cover_letter
+    )
+
+    # Older revisions stay in the directory. Only this revision can be overwritten.
+    if generate_cover_letter and os.path.exists(cover_letter_path):
+        backup_cover_letter(cover_letter_path)
+
+    cover_flag = "--cover-letter" if generate_cover_letter else "--no-cover-letter"
+    cmd_format = (f"git format-patch --suffix=.patch {v_flag}-o {quote(patches_dir)} {cover_flag} "
+                  f"--subject-prefix={quote(subject_prefix)} main..HEAD")
+    print(f"Running: {cmd_format}")
+    stdout, stderr, code = run_command(cmd_format)
+    if code != 0:
+        print(f"Error formatting patches: {stderr}")
+        sys.exit(1)
+
+    # Use Git's output in series order, excluding stale patches from earlier runs.
+    generated_files = stdout.splitlines()
+    if not generated_files or not all(os.path.isfile(path) for path in generated_files):
+        sys.exit("Could not identify generated patches.")
+
+    print("Generated patches:")
+    for f in generated_files:
+        print(f"  {f}")
+
+    if cover_letter_path in generated_files:
+        print(f"\n[IMPORTANT] Cover letter generated at {cover_letter_path}")
+        print("You MUST edit the subject and body of the cover letter before sending!")
+
+    return generated_files, current_branch
+
+def check_patches(patch_files):
+    print("\nRunning quality check (kernel checkpatch.pl, advisory for iproute2)...")
+
+    checkpatch = find_checkpatch()
+    if not checkpatch or not os.path.exists(checkpatch):
+        if checkpatch:
+            print(f"[WARNING] checkpatch.pl not found at {checkpatch}.")
+        else:
+            print("[WARNING] checkpatch.pl not found in ../net-next, ../net or ../linux.")
+        print("Set KERNEL_CHECKPATCH to your kernel tree's scripts/checkpatch.pl to enable this check.")
+        if not prompt_yes_no("Skip quality check and continue?", default=True):
+            sys.exit(1)
+        return False
+
+    print(f"Using checkpatch: {checkpatch}")
+    # Found by directory name only, so let the user confirm before running it.
+    if not os.environ.get("KERNEL_CHECKPATCH") and not prompt_yes_no("Run this script?"):
+        return False
+
+    # Filter out cover letter
+    files_to_check = [f for f in patch_files if not f.endswith("0000-cover-letter.patch")]
+
+    if not files_to_check:
+        print("No patches to check (only cover letter?).")
+        return True
+
+    all_passed = True
+    for patch in files_to_check:
+        print(f"Checking {patch}...")
+        # --no-tree: we are not in a kernel source tree
+        cmd = f"{quote(checkpatch)} --no-tree --strict --max-line-length=80 {quote(patch)}"
+        stdout, stderr, code = run_command(cmd)
+
+        if stdout:
+            print(stdout)
+        if stderr:
+            print(f"Error running checkpatch: {stderr}", file=sys.stderr)
+
+        if code != 0:
+            print(f"[WARNING/ERROR] checkpatch.pl failed for {patch} with exit code {code}")
+            all_passed = False
+        else:
+            print(f"{patch} passed checkpatch.")
+
+    if not all_passed:
+        print("\n[WARNING] Some patches did not pass checkpatch.pl.")
+        print("(iproute2 follows kernel style loosely; use judgment on warnings.)")
+        try:
+            response = input("Do you want to proceed despite warnings/errors? (y/N): ").strip().lower()
+            if response != 'y':
+                print("Aborting due to quality check failures.")
+                sys.exit(1)
+        except (KeyboardInterrupt, EOFError):
+            print("\nAborted by user.")
+            sys.exit(1)
+    else:
+        print("\nAll patches passed quality check.")
+
+    return all_passed
+
+def parse_maintainers_file():
+    """Parses iproute2's MAINTAINERS file into sections of
+    (maintainers, lists, file_patterns, keywords)."""
+    sections = []
+    current = {"M": [], "L": [], "F": [], "K": []}
+    try:
+        with open("MAINTAINERS", "r") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if not line.strip():
+                    if current["M"] or current["L"]:
+                        sections.append(current)
+                    current = {"M": [], "L": [], "F": [], "K": []}
+                    continue
+                if len(line) > 2 and line[1] == ":" and line[0] in "MLFKT":
+                    tag = line[0]
+                    value = line[2:].strip()
+                    if tag == "L":
+                        # Drop annotations like "(moderated for non-subscribers)"
+                        value = value.split(" (")[0].strip()
+                    if tag in current:
+                        current[tag].append(value)
+        if current["M"] or current["L"]:
+            sections.append(current)
+    except Exception as e:
+        print(f"Warning: Could not parse MAINTAINERS: {e}", file=sys.stderr)
+    return sections
+
+def file_matches_pattern(path, pattern):
+    if pattern.endswith("/"):
+        return path.startswith(pattern)
+    return fnmatch.fnmatch(path, pattern)
+
+def get_maintainers(target, current_branch):
+    """iproute2 has no get_maintainer.pl; match changed files against
+    its MAINTAINERS file by hand."""
+    print("\nRetrieving maintainers from MAINTAINERS...")
+
+    # Three-dot diff: only changes on the branch since it forked from main.
+    stdout, stderr, code = run_command(f"git diff --name-only main...{quote(current_branch)}")
+    if code != 0:
+        print(f"Error getting changed files: {stderr}", file=sys.stderr)
+        changed_files = []
+    else:
+        changed_files = [f for f in stdout.splitlines() if f.strip()]
+
+    diff_text, _, code = run_command(f"git diff main...{quote(current_branch)}")
+    if code != 0:
+        diff_text = ""
+
+    maintainers = set()
+
+    # Everything goes to netdev, and to the maintainer of the target tree.
+    maintainers.add("netdev@vger.kernel.org")
+    if target == "iproute2-next":
+        maintainers.add("David Ahern <dsahern@kernel.org>")
+    else:
+        maintainers.add("Stephen Hemminger <stephen@networkplumber.org>")
+
+    for section in parse_maintainers_file():
+        matched = any(
+            file_matches_pattern(path, pattern)
+            for path in changed_files
+            for pattern in section["F"]
+        )
+        # K: is a keyword matched against patch content
+        if not matched and section["K"]:
+            matched = any(keyword in diff_text for keyword in section["K"])
+        if matched:
+            maintainers.update(section["M"])
+            maintainers.update(section["L"])
+
+    print("Found maintainers/lists:")
+    for m in sorted(maintainers):
+        print(f"  {m}")
+
+    return list(maintainers)
+
+def generate_send_command(maintainers, patch_files):
+    print("\nGenerating git send-email command...")
+
+    stdout_email, _, code_email = run_command("git config user.email")
+    stdout_name, _, code_name = run_command("git config user.name")
+
+    if code_email != 0 or not stdout_email.strip():
+        print("Warning: Could not get user.email from git config. Using placeholder.")
+        user_email = "your_email@example.com"
+    else:
+        user_email = stdout_email.strip()
+
+    if code_name != 0 or not stdout_name.strip():
+        print("Warning: Could not get user.name from git config. Using placeholder.")
+        user_name = "Your Name"
+    else:
+        user_name = stdout_name.strip()
+
+    user_identity = f"{user_name} <{user_email}>"
+
+    cmd_parts = [
+        "git send-email",
+        f"  --to {quote(user_identity)}"
+    ]
+
+    for m in sorted(maintainers):
+        if user_email in m:
+            continue
+        cmd_parts.append(f"  --cc {quote(m)}")
+
+    cmd_parts.append("  --validate")
+    cmd_parts.extend(f"  {quote(path)}" for path in patch_files)
+
+    send_cmd = " \\\n".join(cmd_parts)
+
+    print("\nHere is the command you can use to send the patches:")
+    print("-" * 80)
+    print(send_cmd)
+    print("-" * 80)
+
+    return send_cmd
+
+def main():
+    print("iproute2 Patch Submission Helper")
+    check_iproute2_root()
+
+    target = prompt_target()
+    print(f"Step 1 complete. Target set to: {target}")
+
+    if target == "iproute2-next":
+        if not check_upstream_status():
+            sys.exit(1)
+        print("Step 2 complete. Upstream is open.")
+    else:
+        print("Step 2 skipped. iproute2 (stable) accepts fixes at any time.")
+
+    version = prompt_version()
+    if version:
+        print(f"Version set to: v{version}")
+    else:
+        print("Version set to: v1 (no prefix)")
+
+    patch_files, current_branch = format_patches(target, version)
+    print(f"Step 3 complete. Patches formatted.")
+
+    check_patches(patch_files)
+    print(f"Step 4 complete. Quality check passed (or bypassed).")
+
+    maintainers = get_maintainers(target, current_branch)
+    print(f"Step 5 complete. Maintainers retrieved.")
+
+    generate_send_command(maintainers, patch_files)
+    print(f"Step 6 complete. Send command generated.")
+
+    print("\n[REMINDER] If this feature also has kernel patches, send them as a")
+    print("SEPARATE series/thread ([PATCH net-next]) — do not combine threads.")
+
+if __name__ == "__main__":
+    main()
