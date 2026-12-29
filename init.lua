@@ -8,29 +8,23 @@ vim.env.GIT_CONFIG_VALUE_0 = 'files'
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
-vim.opt.backspace = 'indent,eol,start' -- allow backspacing over everything in insert mode
 vim.opt.clipboard = 'unnamedplus'      -- use system clipboard
 vim.opt.mouse = 'a'
 
 -- ENCODING
-vim.opt.encoding = 'utf-8'
 vim.opt.fileencoding = 'utf-8'
 vim.opt.fileencodings = 'utf-8,shift_jis,iso-2022-jp,gbk,euc-jp'
 
 -- INDENTATION
-vim.opt.autoindent = true
 vim.opt.tabstop = 2
 vim.opt.softtabstop = 2
 vim.opt.shiftwidth = 2
 vim.opt.expandtab = true -- use spaces instead of tabs
-vim.opt.smarttab = true
 
 -- SEARCH
 vim.opt.showmatch = true  -- show matching brackets
 vim.opt.ignorecase = true -- ignore case in search patterns
 vim.opt.smartcase = true  -- override ignorecase if pattern has uppercase letters
-vim.opt.incsearch = true  -- show search results as you type
-vim.opt.hlsearch = true   -- highlight all search matches
 
 -- UI & APPEARANCE
 vim.opt.number = true              -- show line numbers
@@ -43,9 +37,7 @@ vim.opt.signcolumn = 'yes'
 vim.opt.scrolloff = 8
 
 -- BEHAVIOR
-vim.opt.autoread = true   -- automatically refresh the contents if file changed
 vim.opt.exrc = true       -- load trusted .nvim.lua from cwd and parent directories
-vim.opt.backup = false    -- no backup files
 vim.opt.undofile = true   -- keep undo history across Neovim restarts
 vim.opt.updatetime = 300   -- faster update time for plugins like git-gutter
 vim.opt.timeoutlen = 500   -- time to wait for a mapped sequence to complete
