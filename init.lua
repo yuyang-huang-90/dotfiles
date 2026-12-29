@@ -194,7 +194,7 @@ end
 
 -- Setup lazy.nvim
 local treesitter_parsers = {
-  'c', 'cpp', 'lua', 'vim', 'vimdoc', 'query',
+  'c', 'cpp', 'cuda', 'lua', 'vim', 'vimdoc', 'query',
   'python', 'java', 'kotlin', 'scala',
   'rust', 'go', 'bash',
   'javascript', 'typescript', 'tsx',
@@ -250,7 +250,7 @@ require("lazy").setup({
 
         vim.api.nvim_create_autocmd('FileType', {
           pattern = {
-            'c', 'cpp', 'lua', 'vim', 'help', 'query',
+            'c', 'cpp', 'cuda', 'lua', 'vim', 'help', 'query',
             'python', 'java', 'kotlin', 'scala',
             'rust', 'go', 'sh', 'bash',
             'javascript', 'typescript',
@@ -262,6 +262,12 @@ require("lazy").setup({
           end,
         })
       end,
+    },
+    -- Keep the enclosing function visible at the top of the window
+    {
+      'nvim-treesitter/nvim-treesitter-context',
+      event = { "BufReadPost", "BufNewFile" },
+      opts = { max_lines = 3 },
     },
     {
       'MeanderingProgrammer/render-markdown.nvim',
@@ -380,8 +386,8 @@ require("lazy").setup({
         local mason_lspconfig = require("mason-lspconfig")
         mason_lspconfig.setup({
           ensure_installed = is_arm64
-            and { "pyright", 'ts_ls', "marksman" }
-            or { "pyright", "clangd", 'ts_ls', "marksman" },
+            and { "pyright", "marksman" }
+            or { "pyright", "clangd", "marksman" },
         })
 
         if is_arm64 then
@@ -396,24 +402,15 @@ require("lazy").setup({
       cmd = { "ConformInfo" },
       opts = {
         formatters_by_ft = {
-          java = { "google-java-format" },
           python = { "black" },
-          typescript = { "prettier" },
-          typescriptreact = { "prettier" },
         },
         format_on_save = false,
-        -- Configure google-java-format to use AOSP style (4-space indent)
-        formatters = {
-          ["google-java-format"] = {
-            prepend_args = { "--aosp" },
-          },
-        },
       },
       init = function()
         -- Use conform for gq formatting.
         -- All other languages use vim's default formatting
         vim.api.nvim_create_autocmd('FileType', {
-          pattern = { 'java', 'python', 'typescript', 'typescriptreact' },
+          pattern = 'python',
           callback = function()
             vim.bo.formatexpr = "v:lua.require'conform'.formatexpr()"
           end,
@@ -427,19 +424,11 @@ require("lazy").setup({
         "hrsh7th/cmp-nvim-lsp",
         "hrsh7th/cmp-buffer",
         "hrsh7th/cmp-path",
-        "L3MON4D3/LuaSnip",
-        "saadparwaiz1/cmp_luasnip",
       },
       config = function()
         local cmp = require("cmp")
-        local luasnip = require("luasnip")
 
         cmp.setup({
-          snippet = {
-            expand = function(args)
-              luasnip.lsp_expand(args.body)
-            end,
-          },
           mapping = cmp.mapping.preset.insert({
             ["<C-Space>"] = cmp.mapping.complete(),
             ["<CR>"] = cmp.mapping.confirm({ select = true }),
@@ -448,7 +437,6 @@ require("lazy").setup({
           }),
           sources = cmp.config.sources({
             { name = "nvim_lsp" },
-            { name = "luasnip" },
             { name = "buffer" },
             { name = "path" },
           }),
@@ -457,8 +445,11 @@ require("lazy").setup({
     },
     {
       'github/copilot.vim',
-      config = function()
+      init = function()
+        -- Must be set before the plugin loads, or it maps <Tab> anyway.
         vim.g.copilot_no_tab_map = true
+      end,
+      config = function()
         -- Disable npx to use the bundled language server instead (avoids corporate npm registry issues)
         vim.g.copilot_version = false
         map('i', '<C-l>', 'copilot#Accept("<CR>")', { expr = true, replace_keycodes = false, desc = "Accept Copilot" })
@@ -476,21 +467,6 @@ require("lazy").setup({
           topdelete    = { text = '‾' },
           changedelete = { text = '~' },
         },
-      },
-    },
-    -- Fast motion / jumping (Modern EasyMotion alternative)
-    {
-      "folke/flash.nvim",
-      event = "VeryLazy",
-      ---@type Flash.Config
-      opts = {},
-      -- stylua: ignore
-      keys = {
-        { "<leader>s", mode = { "n", "x", "o" }, function() require("flash").jump() end, desc = "Flash" },
-        { "S", mode = { "n", "x", "o" }, function() require("flash").treesitter() end, desc = "Flash Treesitter" },
-        { "r", mode = "o", function() require("flash").remote() end, desc = "Remote Flash" },
-        { "R", mode = { "o", "x" }, function() require("flash").treesitter_search() end, desc = "Treesitter Search" },
-        { "<c-s>", mode = { "c" }, function() require("flash").toggle() end, desc = "Toggle Flash Search" },
       },
     },
     -- Keymap helper
