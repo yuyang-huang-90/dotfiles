@@ -65,7 +65,7 @@ install_cargo_component() {
 # install fnm for node management
 install_cargo_component fnm
 
-# Node.js: needed by the Neovim language servers and Copilot.
+# Node.js: needed by the Neovim language servers.
 # Without --shell, fnm detects the shell that launched this script; from zsh it
 # prints zsh code, which aborts Bash here.
 eval "$(fnm env --shell bash)"

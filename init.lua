@@ -333,43 +333,6 @@ require("lazy").setup({
         telescope.load_extension('fzf')
       end,
     },
-    -- nvim-tree
-    {
-      'nvim-tree/nvim-tree.lua',
-      version = '*', -- or pin to a specific release
-      config = function()
-        require('nvim-tree').setup({
-          disable_netrw = true,
-          hijack_netrw = false,
-          sort_by = 'case_sensitive',
-          view = {
-            width = 30,
-          },
-          renderer = {
-            group_empty = true,
-            icons = {
-              show = {
-                git = true,
-                folder = true,
-                file = true,
-                folder_arrow = true,
-              },
-            },
-          },
-          filters = {
-            dotfiles = true,
-            git_ignored = false,
-          },
-          update_focused_file = {
-            enable = true,
-          },
-        })
-
-        map('n', '<leader>e', function()
-          require('nvim-tree.api').tree.toggle({ focus = true, find_file = true })
-        end, { desc = 'Toggle NvimTree' })
-      end,
-    },
     -- LSP
     {
       "mason-org/mason-lspconfig.nvim",
@@ -443,18 +406,6 @@ require("lazy").setup({
         })
       end,
     },
-    {
-      'github/copilot.vim',
-      init = function()
-        -- Must be set before the plugin loads, or it maps <Tab> anyway.
-        vim.g.copilot_no_tab_map = true
-      end,
-      config = function()
-        -- Disable npx to use the bundled language server instead (avoids corporate npm registry issues)
-        vim.g.copilot_version = false
-        map('i', '<C-l>', 'copilot#Accept("<CR>")', { expr = true, replace_keycodes = false, desc = "Accept Copilot" })
-      end,
-    },
     -- gitsigns for git change markers
     {
       'lewis6991/gitsigns.nvim',
@@ -492,18 +443,7 @@ require("lazy").setup({
       event = "VeryLazy",
       version = "*",
       dependencies = { 'nvim-tree/nvim-web-devicons' },
-      opts = {
-        options = {
-          offsets = {
-            {
-              filetype = "NvimTree",
-              text = "File Explorer",
-              text_align = "left",
-              separator = true
-            }
-          }
-        }
-      }
+      opts = {}
     },
     local_plugins,
   },
