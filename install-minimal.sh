@@ -26,6 +26,10 @@ if [[ "$(uname)" == "Darwin" ]]; then
   exit 1
 fi
 
+base="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+source "$base/lib/symlink.sh"
+source "$base/lib/common.sh"
+
 echo "Starting minimal installation for resource-constrained environment..."
 
 # Pre-built binaries go here (.zprofile puts it on PATH)
@@ -37,18 +41,16 @@ export PATH="$LOCAL_BIN:$PATH"
 ARCH="$(uname -m)"
 case "$ARCH" in
   aarch64|arm64)
-    NVIM_ARCH="arm64"
     TS_ARCH="arm64"
     RUST_ARCH="aarch64"
     ;;
   x86_64)
-    NVIM_ARCH="x86_64"
     TS_ARCH="x64"
     RUST_ARCH="x86_64"
     ;;
   *)
     echo "Warning: unsupported architecture '$ARCH'. Pre-built binary installs will be skipped."
-    NVIM_ARCH=""
+    RUST_ARCH=""
     ;;
 esac
 
@@ -143,7 +145,7 @@ fi
 
 # clangd - C/C++ language server (Mason has no ARM64 Linux build, so init.lua
 # uses the system one there)
-if [ "$NVIM_ARCH" = "arm64" ]; then
+if [ "$RUST_ARCH" = "aarch64" ]; then
   if ! command -v clangd &> /dev/null; then
     if [ "$APT_AVAILABLE" = true ]; then
       echo "Installing clangd..."
@@ -196,25 +198,12 @@ if command -v fnm &> /dev/null; then
   fi
 fi
 
-# Pre-built binaries from GitHub releases (no cargo/compilation)
-if [ -n "$NVIM_ARCH" ]; then
-  TMP_DIR="$(mktemp -d "$HOME/.local/install-tmp.XXXXXX")" # same filesystem, so mv is a rename
-  trap 'rm -rf "$TMP_DIR"' EXIT
+install_neovim
 
-  # neovim - official pre-built tarball, symlinked into ~/.local/bin
-  if ! command -v nvim &> /dev/null; then
-    echo "Installing Neovim (pre-built binary)..."
-    curl -fL -o "$TMP_DIR/nvim.tar.gz" \
-      "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}.tar.gz"
-    tar -C "$TMP_DIR" -xzf "$TMP_DIR/nvim.tar.gz"
-    # Replace an old copy only once the new one is complete
-    [ -x "$TMP_DIR/nvim-linux-${NVIM_ARCH}/bin/nvim" ]
-    rm -rf "$HOME/.local/nvim-linux-${NVIM_ARCH}"
-    mv "$TMP_DIR/nvim-linux-${NVIM_ARCH}" "$HOME/.local/"
-    ln -sf "$HOME/.local/nvim-linux-${NVIM_ARCH}/bin/nvim" "$LOCAL_BIN/nvim"
-  else
-    echo "Neovim already installed."
-  fi
+# Pre-built binaries from GitHub releases (no cargo/compilation)
+if [ -n "$RUST_ARCH" ]; then
+  TMP_DIR="$(mktemp -d "$HOME/.local/install-tmp.XXXXXX")"
+  trap 'rm -rf "$TMP_DIR"' EXIT
 
   # tree-sitter-cli - needed by nvim-treesitter main branch (requires >= 0.26.1;
   # Debian's apt package is too old, so use the official pre-built binary)
@@ -241,49 +230,8 @@ if [ -n "$NVIM_ARCH" ]; then
   fi
 fi
 
-# Setup zinit for zsh plugin management
-if [ ! -f "${TARGET_DIR}/.zinit/bin/zinit.zsh" ]; then
-  echo "Installing zinit..."
-  mkdir -p "${TARGET_DIR}/.zinit"
-  git clone https://github.com/zdharma-continuum/zinit.git "${TARGET_DIR}/.zinit/bin"
-else
-  echo "zinit already installed."
-fi
-
-# Create .config directory
-if [ ! -d "${TARGET_DIR}/.config" ]; then
-  echo "Creating ~/.config directory..."
-  mkdir -p "${TARGET_DIR}/.config"
-fi
-
-base="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-source "$base/lib/symlink.sh"
-
-# Link essential dotfiles (skip GUI-specific configs)
-echo "Linking dotfiles..."
-for file in .zshrc .zprofile .zsh_aliases .gitconfig .tmux.conf; do
-  if [ -e "$base/$file" ]; then
-    link_config "$base/$file" "${TARGET_DIR}/$file"
-  fi
-done
-
-echo "Linking directories..."
-link_config "$base/zsh-plugin" "${TARGET_DIR}/zsh-plugin"
-
-# Setup Neovim config (vim/neovim is useful even on minimal systems)
-echo "Setting up Neovim configuration..."
-if [ ! -d "${TARGET_DIR}/.config/nvim" ]; then
-  mkdir -p "${TARGET_DIR}/.config/nvim"
-fi
-if [ -e "$base/init.lua" ]; then
-  link_config "$base/init.lua" "${TARGET_DIR}/.config/nvim/init.lua"
-fi
-
-# Setup Starship config
-echo "Setting up Starship configuration..."
-if [ -e "$base/starship.toml" ]; then
-  link_config "$base/starship.toml" "${TARGET_DIR}/.config/starship.toml"
-fi
+install_zinit "$TARGET_DIR"
+link_base_configs "$base" "$TARGET_DIR"
 
 # Install fzf (lightweight, doesn't require cargo)
 if [ ! -e "${TARGET_DIR}/.fzf" ]; then

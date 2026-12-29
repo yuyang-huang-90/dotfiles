@@ -21,6 +21,7 @@ fi
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/symlink.sh"
+source "$SCRIPT_DIR/common.sh"
 
 if [ $# -ge 2 ]; then
   SOURCE_DIR="$(CDPATH= cd -- "$2" && pwd)"
@@ -44,64 +45,13 @@ else
     pkg-config libfreetype6-dev libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev python3 clang clangd \
     poppler-utils
 
-  # apt's neovim is too old for init.lua; use the official pre-built tarball
-  if ! command -v nvim &> /dev/null && [ ! -e "$HOME/.local/bin/nvim" ]; then
-    case "$(uname -m)" in
-      aarch64|arm64) NVIM_ARCH="arm64" ;;
-      *)             NVIM_ARCH="x86_64" ;;
-    esac
-    echo "Installing Neovim (pre-built binary)..."
-    mkdir -p "$HOME/.local/bin"
-    NVIM_TMP="$(mktemp -d "$HOME/.local/nvim-tmp.XXXXXX")" # same filesystem, so mv is a rename
-    trap 'rm -rf "$NVIM_TMP"' EXIT
-    curl -fL "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}.tar.gz" \
-      | tar -C "$NVIM_TMP" -xz
-    # Replace an old copy only once the new one is complete
-    [ -x "$NVIM_TMP/nvim-linux-${NVIM_ARCH}/bin/nvim" ]
-    rm -rf "$HOME/.local/nvim-linux-${NVIM_ARCH}"
-    mv "$NVIM_TMP/nvim-linux-${NVIM_ARCH}" "$HOME/.local/"
-    ln -sf "$HOME/.local/nvim-linux-${NVIM_ARCH}/bin/nvim" "$HOME/.local/bin/nvim"
-  fi
-fi
-
-# Setup zinit
-if [ ! -f "${TARGET_DIR}/.zinit/bin/zinit.zsh" ]; then
-  echo "Installing zinit..."
-  mkdir -p "${TARGET_DIR}/.zinit"
-  git clone https://github.com/zdharma-continuum/zinit.git "${TARGET_DIR}/.zinit/bin"
-else
-  echo "zinit already installed."
-fi
-
-# Create .config directory
-if [ ! -d "${TARGET_DIR}/.config" ]; then
-  echo "Creating ~/.config directory..."
-  mkdir -p "${TARGET_DIR}/.config"
+  install_neovim
 fi
 
 base="$SOURCE_DIR"
 
-# Link dotfiles
-echo "Linking dotfiles..."
-for file in .zshrc .zprofile .zsh_aliases .gitconfig .tmux.conf; do
-  if [ -e "$base/$file" ]; then
-    link_config "$base/$file" "${TARGET_DIR}/$file"
-  fi
-done
-
-echo "Linking directories..."
-if [ -e "$base/zsh-plugin" ]; then
-  link_config "$base/zsh-plugin" "${TARGET_DIR}/zsh-plugin"
-fi
-
-# Setup Neovim config
-echo "Setting up Neovim configuration..."
-if [ ! -d "${TARGET_DIR}/.config/nvim" ]; then
-  mkdir -p "${TARGET_DIR}/.config/nvim"
-fi
-if [ -e "$base/init.lua" ]; then
-  link_config "$base/init.lua" "${TARGET_DIR}/.config/nvim/init.lua"
-fi
+install_zinit "$TARGET_DIR"
+link_base_configs "$base" "$TARGET_DIR"
 
 # Setup Alacritty config
 echo "Setting up Alacritty configuration..."
@@ -110,12 +60,6 @@ if [ ! -d "${TARGET_DIR}/.config/alacritty" ]; then
 fi
 if [ -e "$base/alacritty.toml" ]; then
   link_config "$base/alacritty.toml" "${TARGET_DIR}/.config/alacritty/alacritty.toml"
-fi
-
-# Setup Starship config
-echo "Setting up Starship configuration..."
-if [ -e "$base/starship.toml" ]; then
-  link_config "$base/starship.toml" "${TARGET_DIR}/.config/starship.toml"
 fi
 
 # Setup Yazi config
